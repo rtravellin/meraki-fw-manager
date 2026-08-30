@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meraki Firmware Manager</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#demo-banner{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;
+  background:#12241f;color:#a9d6cc;border-bottom:1px solid #2b4b45;
+  padding:9px 16px;font:13px/1.45 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;text-align:center}
+#demo-banner b{color:#4fb6a6}
+#demo-banner a{color:#4fb6a6;font-weight:600;text-decoration:none;white-space:nowrap}
+#demo-banner a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="demo-banner"><span><b>Live demo</b> — synthetic data, read-only. Fleet, Advisories, History, captures and the Planner are live; Compare shows the sample result.</span><a href="https://github.com/rtravellin/meraki-fw-manager">Get the tool ›</a></div>
+
+<header>
+  <div class="brand">
+    <span class="logo">▲</span>
+    <div>
+      <h1>Meraki Firmware Manager</h1>
+      <div class="sub" id="orgline">loading…</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <button id="switchOrg" class="ghost" style="display:none" title="Switch organization">Switch org</button>
+    <span class="badge badge-scope" id="scopeBadge" title="">…</span>
+    <button id="refreshBtn">Refresh from Dashboard</button>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="fleet" class="active">Fleet</button>
+  <button data-tab="advisories">Advisories <span class="pill" id="advCount"></span></button>
+  <button data-tab="planner">Planner</button>
+  <button data-tab="verify">Verify</button>
+  <button data-tab="history">History</button>
+</nav>
+
+<main>
+  <section id="tab-fleet" class="tab active">
+    <div class="summary-cards" id="summaryCards"></div>
+    <div class="tablewrap"><table id="fleetTable"></table></div>
+    <p class="footnote" id="templateNote"></p>
+  </section>
+
+  <section id="tab-advisories" class="tab">
+    <div id="advList"></div>
+  </section>
+
+  <section id="tab-planner" class="tab">
+    <div class="plan-grid">
+      <div class="plan-controls">
+        <h2>1 · Target</h2>
+        <label>Product
+          <select id="planProduct"></select>
+        </label>
+        <label>Target version
+          <select id="planTarget"></select>
+        </label>
+        <h2>2 · Waves</h2>
+        <div id="waves"></div>
+        <button id="addWave" class="ghost">+ Add wave</button>
+        <h2>3 · Generate</h2>
+        <label>Notes <input type="text" id="planNotes" placeholder="change ticket, approver…"></label>
+        <button id="genPlan">Generate plan</button>
+      </div>
+      <div class="plan-output">
+        <div id="planWarnings"></div>
+        <div class="plan-actions" id="planActions" style="display:none">
+          <button id="dlRunbook" class="ghost">⬇ runbook.md</button>
+          <button id="dlScript" class="ghost">⬇ waves.sh</button>
+          <button id="dlJson" class="ghost">⬇ plan.json</button>
+          <button id="execBtn" title="">Execute now</button>
+        </div>
+        <pre id="planRunbook" class="runbook"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-verify" class="tab">
+    <div class="verify-bar">
+      <select id="capNet"></select>
+      <input type="text" id="capLabel" placeholder="label (pre / post)" value="pre">
+      <button id="capBtn">Capture state now</button>
+      <span class="footnote">Captures device status + firmware, MX uplinks, every switch port, stacks, and the client roster (Verkada / BrightSign tagged). Read-only.</span>
+    </div>
+    <div class="tablewrap"><table id="capTable"></table></div>
+    <div class="verify-bar" id="diffBar">
+      <label class="inline-label">Before <select id="diffPre"></select></label>
+      <span>→</span>
+      <label class="inline-label">After <select id="diffPost"></select></label>
+      <button id="diffBtn">Compare</button>
+    </div>
+    <p class="footnote" id="verifyHint" style="display:none">
+      No captures yet. Pick a site (or All sites), label it <b>pre</b>, and hit
+      Capture before your upgrade window — then capture again as <b>post</b>
+      afterwards and compare the two.
+    </p>
+    <div id="diffOut"></div>
+
+    <div class="verify-card">
+      <h2>Automated verify</h2>
+      <div class="verify-bar">
+        <select id="autoNet"></select>
+        <label class="inline-label"><input type="checkbox" id="autoWatch" checked> watch until the upgrade completes</label>
+        <label class="inline-label">max wait <input type="number" id="autoMax" value="45" min="1" max="240"> min</label>
+        <button id="autoBtn">Start auto-verify</button>
+      </div>
+      <span class="footnote">Captures a baseline now, waits for the upgrade to settle (or the max wait), captures again, and compares — hands-off. All reads, no writes.</span>
+      <div id="autoJobs"></div>
+    </div>
+
+    <div class="verify-card">
+      <h2>Rollback <span class="footnote">— previous version only, within Meraki's 14-day window</span></h2>
+      <div class="verify-bar">
+        <select id="rbNet"></select>
+        <select id="rbProduct"></select>
+        <select id="rbCategory" title="rollback reason category">
+          <option value="other">other</option>
+          <option value="performance">performance</option>
+          <option value="stability">stability</option>
+        </select>
+        <input type="text" id="rbReason" placeholder="reason (change ticket, symptom…)">
+        <button id="rbBtn">Roll back</button>
+      </div>
+      <span class="footnote" id="rbHint"></span>
+    </div>
+  </section>
+
+  <section id="tab-history" class="tab">
+    <div class="verify-bar">
+      <button id="liveBtn" class="ghost">▶ Live upgrade monitor</button>
+      <span class="footnote" id="liveStatus"></span>
+    </div>
+    <div id="livePanel" style="display:none">
+      <div class="summary-cards" id="liveSummary"></div>
+      <div class="tablewrap"><table id="liveTable"></table></div>
+    </div>
+    <p class="footnote">Recorded upgrade history (from the last snapshot):</p>
+    <div class="tablewrap"><table id="histTable"></table></div>
+  </section>
+</main>
+
+<div id="loading">
+  <div class="load-card">
+    <div class="spinner"></div>
+    <h2>Reading your Meraki organization…</h2>
+    <p>First load pulls every network's firmware state — about 30 seconds.<br>
+    After that it's instant (cached until you hit Refresh).</p>
+  </div>
+</div>
+
+<div id="orgPicker">
+  <div class="pick-card">
+    <span class="logo">▲</span>
+    <h2>Choose an organization</h2>
+    <p>This API key can see more than one organization. Pick the one to work on —
+    you can switch any time from the header.</p>
+    <div id="orgList"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="demo-data.js"></script>
+<script src="planner-port.js"></script>
+<script src="demo-shim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
